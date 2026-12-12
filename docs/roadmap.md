@@ -4,67 +4,64 @@
 
 - [x] 1.1 Initialize Next.js application
 - [x] 1.2 Verify generated application and baseline
-- [ ] 1.3 Establish architecture and documentation
-- [ ] 1.4 Establish application structure and configuration
-- [ ] 1.5 Git repository and initial commit
+- [x] 1.3 Establish architecture and documentation
+- [x] 1.4 Establish application structure and configuration
+- [x] 1.5 Git repository and initial commit
 
 ## Phase 2 — First AI Integration
 
-- [ ] Understand LLM fundamentals and context windows
-- [ ] Integrate the first LLM provider
-- [ ] Implement streaming chat
-- [ ] Handle conversation messages
-- [ ] Implement structured outputs
+- [x] 2.1 Integrate the first LLM provider and implement streaming chat
+- [x] 2.2 Implement structured project-plan generation and output validation
 
 ## Phase 3 — Tool Calling
 
-- [ ] Understand tool/function calling
-- [ ] Define tool schemas
-- [ ] Implement tool registry
-- [ ] Implement secure tool execution
-- [ ] Handle tool errors and validation
+- [x] 3.1 Understand tool/function calling concepts
+- [ ] 3.2 Define tool schemas using the AI SDK
+- [ ] 3.3 Implement a tool registry
+- [ ] 3.4 Implement secure tool execution
+- [ ] 3.5 Handle tool errors and validation
 
 ## Phase 4 — Agent Foundation
 
-- [ ] Understand agent execution loops
-- [ ] Implement an agent
-- [ ] Introduce execution state
-- [ ] Implement human approval
+- [ ] 4.1 Understand agent execution loops
+- [ ] 4.2 Implement an agent
+- [ ] 4.3 Introduce execution state
+- [ ] 4.4 Implement human approval
 
 ## Phase 5 — TaskFlow MCP Server
 
-- [ ] Understand MCP architecture
-- [ ] Implement TaskFlow MCP server
-- [ ] Expose authorized TaskFlow tools
-- [ ] Test permissions and delegated authorization
+- [ ] 5.1 Understand MCP architecture
+- [ ] 5.2 Implement TaskFlow MCP server
+- [ ] 5.3 Expose authorized TaskFlow tools
+- [ ] 5.4 Test permissions and delegated authorization
 
 ## Phase 6 — Nexus MCP Client
 
-- [ ] Implement MCP client
-- [ ] Discover server capabilities
-- [ ] Register and execute MCP tools
-- [ ] Handle connection failures
+- [ ] 6.1 Implement MCP client
+- [ ] 6.2 Discover server capabilities
+- [ ] 6.3 Register and execute MCP tools
+- [ ] 6.4 Handle connection failures
 
 ## Phase 7 — AI Project Management Workflows
 
-- [ ] Workspace analysis
-- [ ] Project reporting
-- [ ] Overdue task analysis
-- [ ] Task prioritization
-- [ ] Approved task mutations
+- [ ] 7.1 Workspace analysis
+- [ ] 7.2 Project reporting
+- [ ] 7.3 Overdue task analysis
+- [ ] 7.4 Task prioritization
+- [ ] 7.5 Approved task mutations
 
 ## Phase 8 — Memory and Retrieval
 
-- [ ] Embeddings
-- [ ] Vector search
-- [ ] RAG
-- [ ] Persistent contextual memory
+- [ ] 8.1 Understand embeddings
+- [ ] 8.2 Implement vector search
+- [ ] 8.3 Implement RAG
+- [ ] 8.4 Implement persistent contextual memory
 
 ## Phase 9 — Production Readiness
 
-- [ ] AI evaluation
-- [ ] Observability
-- [ ] Rate limiting
-- [ ] Cost management
-- [ ] Security hardening
-- [ ] Reliable background execution
+- [ ] 9.1 AI evaluation
+- [ ] 9.2 Observability
+- [ ] 9.3 Rate limiting
+- [ ] 9.4 Cost management
+- [ ] 9.5 Security hardening
+- [ ] 9.6 Reliable background execution

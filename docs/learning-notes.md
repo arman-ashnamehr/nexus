@@ -1,6 +1,8 @@
 # Nexus Learning Notes
 
-This document records important technical concepts and architectural lessons learned during development.
+This document records important technical concepts, implementation details, and architectural lessons learned during Nexus development.
+
+The goal is to build a practical understanding of AI Engineering while developing a real application.
 
 ## 1. Application Architecture
 
@@ -12,11 +14,26 @@ Nexus uses a layered logical architecture:
 
 These are logical boundaries within an initially monolithic application, not separate microservices.
 
+### Key Principles
+
+- Separate UI concerns from AI application logic.
+- Keep sensitive operations on the server.
+- Validate external input.
+- Enforce authorization independently of AI instructions.
+- Introduce abstractions when they solve an actual problem.
+- Avoid premature complexity.
+
 ## 2. MCP Integration
 
-The Model Context Protocol provides a standardized way for an AI application to communicate with external servers exposing tools and contextual capabilities.
+The Model Context Protocol (MCP) provides a standardized way for AI applications to communicate with external servers exposing tools and contextual capabilities.
 
 Nexus will initially act as an MCP client when integrating with TaskFlow.
+
+TaskFlow will expose its capabilities through an MCP server.
+
+Important architectural decision:
+
+Nexus must not access TaskFlow's PostgreSQL database directly. The MCP server must delegate operations to TaskFlow's existing business logic and authorization mechanisms.
 
 ## 3. Authorization Versus AI Reasoning
 
@@ -26,170 +43,228 @@ However, the model does not grant permission to perform that operation.
 
 Authorization must be independently enforced by the application that owns the requested resource.
 
-## 4. AI SDK and LLM Integration
+For sensitive mutations, an explicit human approval mechanism is also required.
 
-### 4.1 AI SDK Architecture
+**Remember:** AI reasoning, authorization, and human approval are three separate responsibilities.
 
-Nexus uses the Vercel AI SDK to communicate with language models.
+## 4. LLM Integration and the AI SDK
 
-The AI integration has two main responsibilities:
+Nexus uses the Vercel AI SDK to integrate language models into the application.
 
-- The frontend manages the chat experience.
-- The backend communicates with the language model and streams its response.
+The AI SDK provides application-level abstractions for communicating with models, generating text, streaming responses, and working with structured outputs.
 
-The AI SDK provides separate APIs for model interaction and user-interface interaction.
+### 4.1 Provider Abstraction
 
-### 4.2 Model Provider Configuration
+The model provider is configured separately from the API route.
 
-The OpenAI provider is configured in:
+This keeps provider-specific configuration outside the application endpoints and makes future provider changes easier.
 
-`src/lib/ai/providers/openai.ts`
+### 4.2 Text Generation
 
-The provider module is marked as server-only because API credentials and model execution must remain on the server.
+The AI SDK provides different generation approaches:
 
-The chat route imports the configured model instead of creating the provider directly inside the route.
+- `generateText`: Generates a complete response before returning.
+- `streamText`: Streams generated text incrementally.
 
-This keeps provider configuration separate from application-level chat logic.
+Use streaming when the user benefits from seeing the response as it is generated.
 
-### 4.3 Streaming With `streamText`
+Use non-streaming generation when the application needs the complete result before continuing, such as generating a structured project plan.
 
-The `streamText` function generates a response incrementally instead of waiting for the complete response.
+## 5. Streaming Chat Architecture
 
-This allows the frontend to display the assistant's response as it is generated.
+The first AI-powered feature in Nexus is a streaming chat interface.
 
-The current route uses the standalone UI stream helpers:
+### Backend Flow
 
-- `toUIMessageStream()` converts the model stream into a UI-compatible message stream.
-- `createUIMessageStreamResponse()` creates the HTTP response containing that stream.
+1. Receive the HTTP request.
+2. Parse the incoming JSON.
+3. Validate the conversation messages.
+4. Apply application-level limits.
+5. Convert UI messages into model messages.
+6. Send the request to the language model.
+7. Stream the generated response to the client.
 
-We use this approach because the route currently needs to return a single model response. A custom stream writer is unnecessary unless we later need to combine multiple streams or send additional custom data.
+### Frontend Flow
 
-## 5. Chat API and Message Validation
+The chat interface uses:
 
-### 5.1 UI Messages Versus Model Messages
+- `useChat` for managing chat state.
+- `DefaultChatTransport` for communicating with the API.
+- Message rendering for displaying conversation content.
+- Status handling for loading and streaming states.
+- Stop and Retry functionality.
 
-The frontend and backend use different message representations.
+### Important Concepts
 
-`UIMessage` is designed for the user interface. It includes properties such as:
+**Client Components versus Server Components**
 
-- `id`
-- `role`
-- `parts`
+The chat interface requires client-side interactivity, so it is implemented as a Client Component.
 
-`ModelMessage` is the representation used when communicating with the language model.
+The root page can remain a Server Component and render the chat interface.
 
-The `convertToModelMessages()` function converts validated UI messages into model messages.
+**Stateless API**
 
-This separation allows the frontend to maintain UI-specific information without coupling it directly to the model's input format.
+The current chat endpoint does not persist conversations. Each request contains the conversation messages required for that generation.
 
-### 5.2 Runtime Validation
+Persistent conversation history is a future capability.
 
-TypeScript types do not validate incoming HTTP request bodies at runtime.
+**Input Validation**
 
-The chat route therefore:
+Never assume that incoming API requests are valid simply because they originate from the application's frontend.
 
-1. Parses the incoming JSON.
-2. Checks that a messages array exists.
-3. Validates messages using `safeValidateUIMessages()`.
-4. Enforces application-level conversation limits.
-5. Converts validated messages into model messages.
+The server must validate incoming data independently.
 
-The route also limits the number of messages and total text characters to prevent unnecessarily large requests.
+## 6. Structured Outputs
 
-These limits are application-level safeguards, not default AI SDK requirements.
+Structured output allows an application to request data in a predefined format rather than receiving unrestricted natural language.
 
-### 5.3 Request Lifecycle
+Nexus uses structured output to generate project plans.
 
-The initial chat request follows this sequence:
+### 6.1 Zod Schemas
 
-1. The frontend sends a POST request to `/api/chat`.
-2. The route validates the request.
-3. UI messages are converted into model messages.
-4. `streamText()` sends the conversation to the configured model.
-5. The model generates a response.
-6. The response is converted into the AI SDK UI message stream format.
-7. The HTTP response streams the assistant's message back to the frontend.
+Zod provides runtime validation and TypeScript type inference.
 
-## 6. AI SDK UI and `useChat`
+A schema defines:
 
-### 6.1 Responsibilities of `useChat`
+- Expected properties.
+- Data types.
+- Required fields.
+- String constraints.
+- Array constraints.
+- Allowed enum values.
 
-The `useChat` hook manages the conversation lifecycle on the frontend.
+For example, a project task has:
 
-It provides:
+- A title.
+- A description.
+- A priority (`low`, `medium`, or `high`).
 
-- `messages`: The current conversation messages.
-- `sendMessage()`: Sends a new message.
-- `status`: Represents the current request lifecycle.
-- `error`: Exposes request or streaming errors.
-- `stop()`: Stops the current response.
-- `regenerate()`: Requests another assistant response.
+### 6.2 Input Schema versus Output Schema
 
-The current implementation uses `DefaultChatTransport` to communicate with `/api/chat`.
+These schemas have different responsibilities.
 
-### 6.2 Input State Versus Conversation State
+**Input schema:**
 
-The current AI SDK API does not manage the input field's state automatically.
+Validates what the client sends to the API.
 
-We therefore separate two responsibilities:
+**Output schema:**
 
-- React `useState` manages the text currently being typed.
-- AI SDK `useChat` manages conversation messages and communication with the backend.
+Defines and validates the structure of the data generated by the AI model.
 
-This separation avoids duplicating conversation state inside the component.
+Both are important because validating incoming data does not guarantee that generated output is valid.
 
-### 6.3 Chat Status Lifecycle
+### 6.3 Output.object()
 
-The `status` property provides four states:
+The AI SDK supports schema-based structured generation through `Output.object()`.
 
-- `ready`: No active request.
-- `submitted`: A message has been submitted.
-- `streaming`: The assistant response is being received.
-- `error`: An error occurred.
+Nexus uses it with `generateText` to generate a project plan matching the Zod schema.
 
-The interface uses these states to control loading indicators, input availability, and the Stop button.
+The resulting data is available as structured output rather than requiring the application to manually parse arbitrary text.
 
-### 6.4 Message Parts
+### 6.4 Generation Errors
 
-A UI message contains a `parts` array rather than relying only on a single text property.
+A model may fail to generate valid structured output.
 
-This is important because future assistant messages may contain:
+Nexus handles `NoObjectGeneratedError` separately from unexpected application errors.
 
-- Text.
-- Tool calls and tool results.
-- Structured data.
-- Other interactive content.
+This allows the API to return an appropriate error response instead of treating every failure identically.
 
-The initial chat interface renders text parts only. Additional renderers can be introduced when Nexus starts using tools and structured outputs.
+### Important Limitations
 
-## 7. Next.js Server and Client Components
+Structured output does not automatically guarantee:
 
-The chat interface is a Client Component because it uses React hooks and interactive browser behavior.
+- Semantic correctness.
+- Business-rule compliance.
+- Authorization.
+- Execution of external operations.
 
-The root page remains a Server Component and renders the chat interface.
+Schema validation confirms structural constraints, not whether the generated plan is actually a good plan.
 
-This demonstrates an important Next.js composition pattern:
+## 7. Tool Calling
 
-A Server Component can import and render a Client Component without making the entire page a Client Component.
+Tool calling allows a language model to request that an application execute a predefined operation.
 
-## 8. API Testing Strategy
+Unlike ordinary text generation, the model can select an available capability and provide arguments for it.
 
-The first chat endpoint was tested manually using Postman.
+The application is responsible for executing the operation.
 
-Postman allows us to inspect:
+### 7.1 Tool-Calling Lifecycle
 
-- HTTP methods and request URLs.
-- Headers and request bodies.
-- HTTP status codes.
-- Response headers and bodies.
+A typical tool-calling lifecycle:
 
-The initial successful request returned HTTP 200 and the expected streamed assistant response.
+1. The application provides available tools to the model.
+2. The model determines whether a tool is appropriate.
+3. The model generates a tool call with arguments.
+4. The application validates the arguments.
+5. The application checks authorization and execution policies.
+6. The application executes the tool.
+7. The tool result is returned to the model.
+8. The model generates a response using the result.
 
-Postman is useful for manual API testing, but it does not replace automated testing.
+### 7.2 Model versus Application Responsibilities
 
-Nexus will use complementary testing tools:
+The model:
 
-- Postman for manual API exploration.
-- Vitest for automated unit and integration tests.
-- Playwright for browser-level end-to-end tests.
+- Understands the user's request.
+- Selects an appropriate tool.
+- Generates tool arguments.
+- Interprets tool results.
 
+The application:
+
+- Defines available capabilities.
+- Validates tool arguments.
+- Enforces authorization.
+- Executes operations.
+- Handles errors.
+- Applies approval requirements.
+
+The model does not directly execute application code or gain database access.
+
+### 7.3 Structured Output versus Tool Calling
+
+These concepts are related but serve different purposes.
+
+**Structured output:**
+
+Produces data in a predefined format.
+
+Example: Generate a project plan containing a name, summary, and tasks.
+
+**Tool calling:**
+
+Requests execution of an application capability.
+
+Example: Retrieve project information or create a task through an authorized application operation.
+
+Generating a task description does not create a real task. An application operation is required for that.
+
+## 8. Security and Reliability Principles
+
+Important principles established during development:
+
+- Never expose API keys to the browser.
+- Keep credentials outside conversation messages.
+- Validate all incoming requests.
+- Apply application-level limits.
+- Validate tool arguments before execution.
+- Never trust AI instructions as authorization.
+- Require human approval for sensitive mutations.
+- Handle model-generation failures separately from unexpected application errors.
+- Keep external application permissions under the control of the owning application.
+
+## 9. Future Learning Topics
+
+The following topics will be explored as the project evolves:
+
+- Tool schemas and execution.
+- Tool registries.
+- Agent execution loops.
+- Agent state and context management.
+- Human approval workflows.
+- MCP server and client implementation.
+- Persistent conversation storage.
+- Embeddings and vector databases.
+- Retrieval-Augmented Generation (RAG).
+- AI evaluation and observability.
+- Cost management and production reliability.

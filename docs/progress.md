@@ -1,138 +1,191 @@
-# Project Progress
+# Nexus Project Progress
 
-## Current Status
+## 1. Current Status
 
-**Current milestone:** 2.1 — First AI Integration and Streaming Chat
+**Current milestone:** 3.2 — Defining Tools with the AI SDK
 
-**Project status:** Initial AI-powered chat application implemented and tested successfully.
+**Project status:** Initial AI integration and structured project-plan generation are implemented and tested.
 
-## Completed
+Nexus is an AI-powered project management assistant built with Next.js, React, TypeScript, and the Vercel AI SDK.
 
-### Milestone 1.1 — Application Initialization
+The project is being developed incrementally, with an emphasis on understanding AI engineering concepts and applying sound software architecture.
+
+## 2. Completed Milestones
+
+### Phase 1 — Application Foundation
+
+#### Milestone 1.1 — Application Initialization
 
 - Created the Next.js application.
 - Configured TypeScript.
 - Configured Tailwind CSS.
 - Enabled App Router.
 - Enabled React Compiler.
-- Configured the src directory.
-- Configured the @/\* import alias.
+- Configured the `src` directory.
+- Configured the `@/*` import alias.
 
-### Milestone 1.2 — Scaffold Validation
+#### Milestone 1.2 — Scaffold Validation
 
 - Reviewed the root layout.
 - Reviewed the root page.
 - Reviewed global CSS.
 - Reviewed Next.js configuration.
 - Reviewed TypeScript configuration.
-- Confirmed the application runs on port 3000.
+- Confirmed the application runs successfully on port 3000.
 
-### Milestone 1.3 — Architecture and Project Foundation
+#### Milestone 1.3 — Architecture and Documentation
 
-- Established the high-level Nexus architecture.
-- Defined the separation between the web application, AI application layer, and external integrations.
-- Defined the TaskFlow integration strategy using MCP.
-- Established security and authorization principles.
-- Created architecture documentation.
-- Recorded architectural decisions.
-- Established the development roadmap.
+- Defined the overall Nexus architecture.
+- Established logical application boundaries.
+- Defined the TaskFlow integration strategy.
+- Decided to use MCP for TaskFlow integration.
+- Established architectural principles.
+- Created architecture decision records.
+- Created the development roadmap.
 
-### Milestone 1.4 — Application Structure and Configuration
+#### Milestone 1.4 — Application Structure and Configuration
 
-- Established the feature-oriented application structure.
-- Created the initial AI provider directory.
-- Configured environment variables.
-- Installed the initial AI SDK dependencies.
-- Established the separation between application features and shared components.
+- Established the initial application structure.
+- Configured the AI SDK.
+- Configured the OpenAI provider.
+- Established the initial AI application layer.
 
-### Milestone 1.5 — Git Repository Setup
+#### Milestone 1.5 — Git Repository and Initial Commit
 
-- Created the public GitHub repository.
-- Connected the local Nexus project to GitHub.
-- Verified the initial repository setup and push.
+- Created the GitHub repository.
+- Connected the local project to GitHub.
+- Established the main branch.
+- Pushed the initial project to GitHub.
 
-### Milestone 2.1 — First AI Integration and Streaming Chat
+### Phase 2 — First AI Integration
 
-**AI provider integration**
+#### Milestone 2.1 — First AI Integration and Streaming Chat
 
-- Installed and configured the OpenAI AI SDK provider.
-- Created the server-side OpenAI model configuration.
-- Kept provider configuration separate from the chat route.
+Implemented the first working AI-powered chat experience.
 
-**Chat API**
+**Backend:**
 
-- Created `src/app/api/chat/route.ts`.
-- Implemented request JSON parsing and validation.
+- Integrated the OpenAI provider through the Vercel AI SDK.
+- Created the `/api/chat` endpoint.
+- Implemented request parsing and validation.
+- Added conversation message validation.
 - Added application-level conversation limits.
-- Added UI message validation using `safeValidateUIMessages`.
 - Converted UI messages into model messages.
-- Integrated `streamText`.
-- Implemented UI-compatible streaming responses using `toUIMessageStream` and `createUIMessageStreamResponse`.
+- Implemented streaming text generation.
+- Returned UI-compatible streaming responses.
 
-**Frontend chat interface**
+**Frontend:**
 
-- Implemented the initial `ChatInterface` Client Component.
-- Integrated `useChat` from `@ai-sdk/react`.
-- Configured `DefaultChatTransport` to use `/api/chat`.
-- Implemented controlled input state.
-- Implemented message rendering using message parts.
-- Added request status handling.
-- Added Stop and Retry controls.
-- Kept the root page as a Server Component.
+- Created the chat interface.
+- Integrated the AI SDK's `useChat` hook.
+- Configured `DefaultChatTransport`.
+- Implemented message rendering.
+- Added loading and streaming status handling.
+- Added Stop and Retry functionality.
 
-**Testing and verification**
+**Verification:**
 
-- Successfully tested the chat API using Postman.
-- Confirmed HTTP 200 response.
-- Confirmed the expected streamed assistant response.
-- Tested the frontend chat interface.
-- Confirmed that the basic chat interaction works.
-- Confirmed `npm run lint` passes.
-- Confirmed `npm run build` passes.
+- Tested the API using Postman.
+- Verified successful streaming responses.
+- Tested the frontend chat experience.
+- Confirmed lint and production build passed.
 
-## Current Implementation Structure
+#### Milestone 2.2 — Structured Project-Plan Generation
 
-```text
-src/
-├── app/
-│   ├── api/
-│   │   └── chat/
-│   │       └── route.ts
-│   └── page.tsx
-├── features/
-│   └── chat/
-│       ├── components/
-│       │   └── chat-interface.tsx
-│       ├── hooks/
-│       └── types/
-├── components/
-│   └── ui/
-└── lib/
-    └── ai/
-        ├── providers/
-        │   └── openai.ts
-        ├── prompts/
-        └── tools/
-```
+Implemented a dedicated endpoint for generating structured project plans.
 
-## Not Yet Implemented
+**Schema and validation:**
 
-- Automated unit and integration tests.
-- Automated end-to-end tests.
-- Conversation persistence.
-- User authentication.
-- Rate limiting.
-- Structured outputs.
-- Tool calling and execution.
-- MCP client and server integration.
+- Added Zod schemas for project-plan requests and generated project plans.
+- Defined project name and summary constraints.
+- Defined task title and description constraints.
+- Defined task priorities: low, medium, and high.
+- Added task count constraints.
+- Added runtime validation for incoming requests.
+
+**AI integration:**
+
+- Used `generateText` for non-streaming generation.
+- Used `Output.object()` with the project-plan schema.
+- Added instructions for generating practical and actionable project plans.
+- Added handling for `NoObjectGeneratedError`.
+- Implemented appropriate HTTP error responses.
+
+**Verification:**
+
+- Tested successful project-plan generation using Postman.
+- Tested missing and invalid descriptions.
+- Tested invalid JSON requests.
+- Verified expected HTTP status codes.
+- Confirmed lint and production build passed.
+
+## 3. Current Implementation
+
+The main implemented components include:
+
+### AI Provider
+
+- `src/lib/ai/providers/openai.ts`
+
+### Chat
+
+- `src/app/api/chat/route.ts`
+- Chat interface and client-side chat integration.
+
+### Project Plans
+
+- `src/app/api/project-plan/route.ts`
+- `src/features/project-plans/schemas/project-plan.schema.ts`
+
+### Documentation
+
+- `docs/architecture.md`
+- `docs/decisions.md`
+- `docs/roadmap.md`
+- `docs/progress.md`
+- `docs/learning-notes.md`
+
+## 4. Current Architecture
+
+Nexus currently follows three logical layers:
+
+1. Web application layer.
+2. AI application layer.
+3. External integration layer.
+
+These are logical boundaries inside a single Next.js application, not separate microservices.
+
+TaskFlow remains an independent application. Future integration will happen through an MCP server rather than direct database access.
+
+## 5. Not Yet Implemented
+
+The following capabilities remain future work:
+
+- AI tool calling and execution.
+- Tool registration and management.
+- Secure tool execution policies.
+- Persistent conversation history.
+- User authentication and authorization.
+- Agent execution loops.
 - Human approval workflows.
+- TaskFlow MCP server.
+- Nexus MCP client.
+- Actual TaskFlow integration.
+- Project data retrieval and analysis.
+- RAG and vector search.
+- Persistent contextual memory.
+- AI evaluation and observability.
+- Production security and reliability improvements.
 
-## Next Steps
+## 6. Next Steps
 
-### Milestone 2.2 — Conversation Handling and Structured Outputs
+### Phase 3 — Tool Calling
 
-- Improve conversation handling.
-- Understand structured outputs and their use cases.
-- Implement schema-based structured responses.
-- Validate structured outputs.
-- Prepare the application for future tool integration.
+The next development milestones are:
+
+1. Define tool schemas using the AI SDK.
+2. Implement a tool registry.
+3. Implement secure tool execution.
+4. Handle tool errors and input validation.
+
+The initial implementation will use a simple read-only tool to understand the complete tool-calling lifecycle before introducing external integrations.
