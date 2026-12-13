@@ -17,7 +17,7 @@
 
 - [x] 3.1 Understand tool/function calling concepts
 - [x] 3.2 Define tool schemas using the AI SDK
-- [ ] 3.3 Implement a tool registry
+- [x] 3.3 Implement a tool registry
 - [ ] 3.4 Implement secure tool execution
 - [ ] 3.5 Handle tool errors and validation
 

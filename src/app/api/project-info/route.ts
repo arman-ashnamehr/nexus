@@ -2,7 +2,7 @@ import { generateText, stepCountIs } from "ai";
 import { z } from "zod";
 
 import { chatModel } from "@/lib/ai/providers/openai";
-import { getProjectDetails } from "@/lib/ai/tools/projects/get-project-details";
+import { projectTools } from "@/lib/ai/tools";
 
 const projectInfoRequestSchema = z.object({
   question: z
@@ -43,7 +43,7 @@ export async function POST(request: Request) {
         "Clearly identify sample/demo data as demonstration data. " +
         "Do not claim access to TaskFlow or real project databases.",
       prompt: validationResult.data.question,
-      tools: { getProjectDetails },
+      tools: projectTools,
       stopWhen: stepCountIs(3),
     });
 

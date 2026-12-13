@@ -267,13 +267,13 @@ The `execute` function contains the actual application behavior: it searches the
 
 ### 9.2 Registering and Executing a Tool
 
-Defining a tool makes its behavior available for use in code. Registering it in a generation request makes it available to the model for that request. The project-info endpoint passes `tools: { getProjectDetails }` to `generateText`.
+Defining a tool makes its behavior available for use in code. The static registry in `src/lib/ai/tools/index.ts` exports `projectTools`, currently containing `getProjectDetails`. The project-info endpoint imports this object and passes `tools: projectTools` to `generateText`, making its tools available to the model for that request.
 
 The model chooses whether the tool is relevant based on the user's question, tool description, and instructions. For a project-specific question with an ID, it can request the lookup. The application executes the defined function and supplies its result to the model, which then generates the user-facing answer. If no ID is supplied, the instructions direct the model not to make one up.
 
 `stopWhen: stepCountIs(3)` permits multiple generation steps, up to three total. This allows a model step to request a tool, the application to execute it, and a later model step to use the result to finish its answer. The step limit bounds this loop.
 
-Defining one tool is different from implementing a tool registry. The tool definition contains one capability; a registry would centralize management or selection of multiple tools. Nexus currently defines and registers this one tool directly in the endpoint. A registry remains future work.
+Defining a tool, organizing tools in a registry, and exposing them through an API endpoint are separate responsibilities. The tool definition contains the capability and execution behavior. The static registry imports and groups available tools without moving their logic. The endpoint validates the request, supplies the registry to generation, and returns the answer. Nexus's registry is a direct object, not dynamic discovery or plugin management.
 
 Tool execution remains application-controlled. The model can request a named operation and provide schema-validated input, but the application owns the implementation and decides what data or operations are available. Here, execution reads only in-memory demonstration data; it does not give the model direct database access or connect to TaskFlow.
 

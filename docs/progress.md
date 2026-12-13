@@ -2,7 +2,7 @@
 
 ## 1. Current Status
 
-**Current milestone:** 3.3 — Implementing a Tool Registry
+**Current milestone:** 3.4 — Implement Secure Tool Execution
 
 **Project status:** Initial AI integration and structured project-plan generation are implemented and tested.
 
@@ -126,8 +126,10 @@ The main implemented components include:
 ### Tool Calling
 
 - `src/lib/ai/tools/projects/get-project-details.ts` defines the read-only `getProjectDetails` AI SDK tool with a Zod input schema and in-memory sample/demo project data.
-- `src/app/api/project-info/route.ts` accepts a validated question, registers the tool with `generateText`, and allows up to three steps with `stopWhen: stepCountIs(3)`.
-- The tool returns structured not-found results and clearly labels its data as sample/demo data. No tool registry or real project database access is implemented.
+- `src/lib/ai/tools/index.ts` provides a static `projectTools` registry that imports and exposes `getProjectDetails`.
+- `src/app/api/project-info/route.ts` imports `projectTools`, passes it to `generateText`, and allows up to three steps with `stopWhen: stepCountIs(3)`.
+- Tool definitions, the static registry, and the endpoint remain separate: the tool owns lookup behavior, the registry organizes tools, and the endpoint validates requests and runs generation.
+- The tool returns structured not-found results and clearly labels its data as sample/demo data. It does not access a real project database.
 
 **Verification:**
 
@@ -174,7 +176,6 @@ TaskFlow remains an independent application. Future integration will happen thro
 
 The following capabilities remain future work:
 
-- Centralized tool registration and management (a tool registry).
 - Secure tool execution policies.
 - Persistent conversation history.
 - User authentication and authorization.
@@ -193,10 +194,9 @@ The following capabilities remain future work:
 
 ### Phase 3 — Tool Calling
 
-Milestone 3.2 is complete. The next development milestones are:
+Milestones 3.2 and 3.3 are complete. The next development milestones are:
 
-1. Implement a tool registry.
-2. Implement secure tool execution.
-3. Handle tool errors and input validation.
+1. Implement secure tool execution.
+2. Handle tool errors and input validation.
 
 The initial implementation will use a simple read-only tool to understand the complete tool-calling lifecycle before introducing external integrations.
