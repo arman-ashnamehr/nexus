@@ -253,7 +253,31 @@ Important principles established during development:
 - Handle model-generation failures separately from unexpected application errors.
 - Keep external application permissions under the control of the owning application.
 
-## 9. Future Learning Topics
+## 9. AI SDK Tools and Tool Calling
+
+Nexus defines the read-only `getProjectDetails` tool in `src/lib/ai/tools/projects/get-project-details.ts` and exposes it through the dedicated `POST /api/project-info` endpoint.
+
+### 9.1 Defining a Tool
+
+The AI SDK `tool()` helper describes a capability the application can make available to a model. A tool definition includes a clear description, an input schema, and an `execute` function. The description helps the model understand when the capability is relevant.
+
+The input schema for `getProjectDetails` is a Zod object requiring a `projectId` string. Trimming and length constraints validate the input at runtime and give the SDK a structured description of the accepted input. TypeScript infers the `execute` argument from the schema, so its `projectId` is typed as a string.
+
+The `execute` function contains the actual application behavior: it searches the in-memory sample project list and returns the matching project or a structured not-found result. Missing projects are ordinary results, not thrown errors. The returned source label identifies this as sample/demo data.
+
+### 9.2 Registering and Executing a Tool
+
+Defining a tool makes its behavior available for use in code. Registering it in a generation request makes it available to the model for that request. The project-info endpoint passes `tools: { getProjectDetails }` to `generateText`.
+
+The model chooses whether the tool is relevant based on the user's question, tool description, and instructions. For a project-specific question with an ID, it can request the lookup. The application executes the defined function and supplies its result to the model, which then generates the user-facing answer. If no ID is supplied, the instructions direct the model not to make one up.
+
+`stopWhen: stepCountIs(3)` permits multiple generation steps, up to three total. This allows a model step to request a tool, the application to execute it, and a later model step to use the result to finish its answer. The step limit bounds this loop.
+
+Defining one tool is different from implementing a tool registry. The tool definition contains one capability; a registry would centralize management or selection of multiple tools. Nexus currently defines and registers this one tool directly in the endpoint. A registry remains future work.
+
+Tool execution remains application-controlled. The model can request a named operation and provide schema-validated input, but the application owns the implementation and decides what data or operations are available. Here, execution reads only in-memory demonstration data; it does not give the model direct database access or connect to TaskFlow.
+
+## 10. Future Learning Topics
 
 The following topics will be explored as the project evolves:
 

@@ -2,7 +2,7 @@
 
 ## 1. Current Status
 
-**Current milestone:** 3.2 — Defining Tools with the AI SDK
+**Current milestone:** 3.3 — Implementing a Tool Registry
 
 **Project status:** Initial AI integration and structured project-plan generation are implemented and tested.
 
@@ -123,6 +123,19 @@ Implemented a dedicated endpoint for generating structured project plans.
 
 The main implemented components include:
 
+### Tool Calling
+
+- `src/lib/ai/tools/projects/get-project-details.ts` defines the read-only `getProjectDetails` AI SDK tool with a Zod input schema and in-memory sample/demo project data.
+- `src/app/api/project-info/route.ts` accepts a validated question, registers the tool with `generateText`, and allows up to three steps with `stopWhen: stepCountIs(3)`.
+- The tool returns structured not-found results and clearly labels its data as sample/demo data. No tool registry or real project database access is implemented.
+
+**Verification:**
+
+- Tested successful sample project lookup.
+- Tested a nonexistent project and a request without a project ID.
+- Tested invalid input.
+- Confirmed `npm run lint` and `npm run build` pass.
+
 ### AI Provider
 
 - `src/lib/ai/providers/openai.ts`
@@ -161,8 +174,7 @@ TaskFlow remains an independent application. Future integration will happen thro
 
 The following capabilities remain future work:
 
-- AI tool calling and execution.
-- Tool registration and management.
+- Centralized tool registration and management (a tool registry).
 - Secure tool execution policies.
 - Persistent conversation history.
 - User authentication and authorization.
@@ -181,11 +193,10 @@ The following capabilities remain future work:
 
 ### Phase 3 — Tool Calling
 
-The next development milestones are:
+Milestone 3.2 is complete. The next development milestones are:
 
-1. Define tool schemas using the AI SDK.
-2. Implement a tool registry.
-3. Implement secure tool execution.
-4. Handle tool errors and input validation.
+1. Implement a tool registry.
+2. Implement secure tool execution.
+3. Handle tool errors and input validation.
 
 The initial implementation will use a simple read-only tool to understand the complete tool-calling lifecycle before introducing external integrations.
