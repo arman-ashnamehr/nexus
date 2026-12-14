@@ -14,7 +14,6 @@ const projectInfoRequestSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  console.log("request", Request);
   let payload: unknown;
 
   try {

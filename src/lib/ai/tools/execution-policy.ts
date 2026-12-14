@@ -8,7 +8,6 @@ const toolExecutionPolicies = {
 } as const;
 
 export function evaluateToolExecution(toolName: string) {
-  console.log("toolName", toolName);
   if (
     toolName === "getProjectDetails" &&
     toolExecutionPolicies.getProjectDetails.enabled &&
