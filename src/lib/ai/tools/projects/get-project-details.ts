@@ -1,3 +1,5 @@
+import "server-only";
+
 import { tool } from "ai";
 import { z } from "zod";
 
@@ -9,6 +11,32 @@ const projectDetailsInputSchema = z.object({
     .max(100, "Project ID must not exceed 100 characters.")
     .describe("The ID of the sample project to look up."),
 });
+
+const projectDetailsOutputSchema = z.union([
+  z.object({
+    source: z.literal("sample_demo_data"),
+    found: z.literal(true),
+    project: z.object({
+      projectId: z.string(),
+      name: z.string(),
+      description: z.string(),
+      status: z.string(),
+      createdAt: z.string(),
+    }),
+  }),
+  z.object({
+    source: z.literal("sample_demo_data"),
+    found: z.literal(false),
+    projectId: z.string(),
+    message: z.string(),
+  }),
+  z.object({
+    source: z.literal("sample_demo_data"),
+    found: z.literal(false),
+    error: z.literal("execution_failed"),
+    message: z.string(),
+  }),
+]);
 
 // This in-memory data is for demonstration only. It is not TaskFlow data and
 // is not loaded from a database.
@@ -30,24 +58,34 @@ export const getProjectDetails = tool({
     "access TaskFlow or a real project database. If the user has not provided " +
     "an ID, ask for it before calling this tool.",
   inputSchema: projectDetailsInputSchema,
+  outputSchema: projectDetailsOutputSchema,
   execute: ({ projectId }) => {
-    const project = sampleProjects.find(
-      (sampleProject) => sampleProject.projectId === projectId,
-    );
+    try {
+      const project = sampleProjects.find(
+        (sampleProject) => sampleProject.projectId === projectId,
+      );
 
-    if (!project) {
+      if (!project) {
+        return {
+          source: "sample_demo_data" as const,
+          found: false as const,
+          projectId,
+          message: `No sample project was found with ID "${projectId}".`,
+        };
+      }
+
+      return {
+        source: "sample_demo_data" as const,
+        found: true as const,
+        project,
+      };
+    } catch {
       return {
         source: "sample_demo_data" as const,
         found: false as const,
-        projectId,
-        message: `No sample project was found with ID "${projectId}".`,
+        error: "execution_failed" as const,
+        message: "Project details could not be retrieved. Please try again.",
       };
     }
-
-    return {
-      source: "sample_demo_data" as const,
-      found: true as const,
-      project,
-    };
   },
 });

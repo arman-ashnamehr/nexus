@@ -2,7 +2,7 @@
 
 ## 1. Current Status
 
-**Current milestone:** 3.4 — Implement Secure Tool Execution
+**Current milestone:** 4.1 — Understand Agent Execution Loops
 
 **Project status:** Initial AI integration and structured project-plan generation are implemented and tested.
 
@@ -127,8 +127,19 @@ The main implemented components include:
 
 - `src/lib/ai/tools/projects/get-project-details.ts` defines the read-only `getProjectDetails` AI SDK tool with a Zod input schema and in-memory sample/demo project data.
 - `src/lib/ai/tools/index.ts` provides a static `projectTools` registry that imports and exposes `getProjectDetails`.
-- `src/app/api/project-info/route.ts` imports `projectTools`, passes it to `generateText`, and allows up to three steps with `stopWhen: stepCountIs(3)`.
+- `src/lib/ai/tools/execution-policy.ts` explicitly enables `getProjectDetails` as read-only and denies tools without an explicit policy.
+- The project tool, registry, and execution policy use `import "server-only"` to prevent accidental client-side imports.
+- `src/app/api/project-info/route.ts` imports `projectTools`, passes it to `generateText`, evaluates requested calls through AI SDK 7 `toolApproval`, and allows up to three steps with `stopWhen: stepCountIs(3)`.
 - Tool definitions, the static registry, and the endpoint remain separate: the tool owns lookup behavior, the registry organizes tools, and the endpoint validates requests and runs generation.
+- The execution policy is not authentication, resource authorization, or human approval. Those controls and execution auditing remain unimplemented.
+- AI SDK input validation uses the tool's Zod input schema; the tool declares an output schema covering successful, not-found, and safe execution-failure results.
+- Unexpected tool exceptions are caught and converted into a generic result. The project-info endpoint distinguishes HTTP 400 request validation errors from generic HTTP 500 generation failures.
+- The actual tool input and output schemas were checked directly. Missing, empty, whitespace-only, and overlong project IDs were rejected; a valid ID was accepted. Successful lookup, normal not-found, and a controlled unexpected lookup exception all returned results accepted by the output schema; the exception text was not exposed.
+- HTTP checks passed for invalid JSON, missing question, too-short question, successful lookup, and a nonexistent project. Invalid requests returned HTTP 400; the lookup cases returned HTTP 200 with the expected details or not-found response.
+- The actual execution policy approved `getProjectDetails` and denied an unregistered tool name.
+- AI SDK 7.0.183 denial was verified using public `MockLanguageModelV3` and `generateText`: the approval callback ran and denied the call, `execute` remained uncalled, and the SDK returned `approved: false` plus an `execution-denied` tool result.
+- The conversational behavior for a question without a project ID remains unverified because that endpoint request timed out.
+- Confirmed `npm run lint` and `npm run build` pass.
 - The tool returns structured not-found results and clearly labels its data as sample/demo data. It does not access a real project database.
 
 **Verification:**
@@ -176,11 +187,12 @@ TaskFlow remains an independent application. Future integration will happen thro
 
 The following capabilities remain future work:
 
-- Secure tool execution policies.
+- Authentication and authorization for tool execution.
 - Persistent conversation history.
 - User authentication and authorization.
 - Agent execution loops.
 - Human approval workflows.
+- Execution auditing.
 - TaskFlow MCP server.
 - Nexus MCP client.
 - Actual TaskFlow integration.
@@ -194,9 +206,8 @@ The following capabilities remain future work:
 
 ### Phase 3 — Tool Calling
 
-Milestones 3.2 and 3.3 are complete. The next development milestones are:
+Milestones 3.2 through 3.5 are complete. The next development milestone is:
 
-1. Implement secure tool execution.
-2. Handle tool errors and input validation.
+1. Understand agent execution loops.
 
-The initial implementation will use a simple read-only tool to understand the complete tool-calling lifecycle before introducing external integrations.
+The current tool-calling implementation uses a static, server-side execution policy for its read-only demo tool before introducing external integrations.

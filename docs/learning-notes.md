@@ -214,7 +214,7 @@ The application:
 
 - Defines available capabilities.
 - Validates tool arguments.
-- Enforces authorization.
+- Applies execution policy and, when implemented, enforces authorization.
 - Executes operations.
 - Handles errors.
 - Applies approval requirements.
@@ -275,14 +275,33 @@ The model chooses whether the tool is relevant based on the user's question, too
 
 Defining a tool, organizing tools in a registry, and exposing them through an API endpoint are separate responsibilities. The tool definition contains the capability and execution behavior. The static registry imports and groups available tools without moving their logic. The endpoint validates the request, supplies the registry to generation, and returns the answer. Nexus's registry is a direct object, not dynamic discovery or plugin management.
 
-Tool execution remains application-controlled. The model can request a named operation and provide schema-validated input, but the application owns the implementation and decides what data or operations are available. Here, execution reads only in-memory demonstration data; it does not give the model direct database access or connect to TaskFlow.
+Tool execution remains application-controlled. The model can request a named operation and provide schema-validated input, but the application owns the implementation and decides what data or operations are available. Nexus now uses a small static execution policy with AI SDK 7's `toolApproval` option. Its callback receives `{ toolCall, tools, toolsContext, runtimeContext, messages }`; `toolCall` is a typed tool call, including its `toolName`. It returns an AI SDK approval status such as `{ type: "approved", reason }` or `{ type: "denied", reason }`.
+
+The policy explicitly enables `getProjectDetails` as a read-only demo tool. Its default is deny: an unlisted tool call gets a denied decision. The policy module, registry, and demo tool are protected with `import "server-only"`. Approval here means the application policy permits execution; it is not user or human approval. The implementation has no authentication, user identity, roles, or resource-level authorization. The demo tool still reads only in-memory demonstration data and does not connect to TaskFlow.
+
+This small gate is an initial execution boundary that can later be extended with separately designed authentication, authorization, human approval, audit logging, and TaskFlow MCP checks. Those capabilities are not implemented by this policy.
+
+### 9.3 Tool Validation and Execution Errors
+
+The AI SDK validates model-generated tool arguments against the tool's `inputSchema` before invoking `execute`. The project ID schema already trims whitespace and requires 1–100 characters, so duplicating those checks inside the tool is unnecessary. Invalid tool arguments do not reach the lookup function.
+
+The tool also declares an `outputSchema` union for its successful lookup, normal not-found result, and safe execution-failure result. A missing project is a normal business outcome (`found: false` with its ID and message), not an exception. Unexpected exceptions are caught inside `execute` and converted to a generic failure result without exposing the exception or stack trace to the model.
+
+The project-info endpoint continues to validate HTTP request JSON and the question independently. Invalid JSON and invalid questions return HTTP 400 with validation feedback. Failures escaping text generation or the SDK return HTTP 500 with a generic message; internal exceptions are not returned to the client. This separation distinguishes malformed requests, normal tool outcomes, tool execution failures, and generation/provider failures.
+
+### 9.4 Verification of AI SDK Denial
+
+AI SDK 7.0.183 provides a public `ai/test` entry point with `MockLanguageModelV3`. The controlled verification supplied a V3 `tool-call` response to `generateText`, avoiding dependence on a real model. The `toolApproval` callback ran and returned `{ type: "denied", reason: "Harness policy denial." }`. The tool execution counter stayed at zero. The SDK result included a `tool-approval-response` with `approved: false` and a tool result with `output.type === "execution-denied"`.
+
+The HTTP checks passed for invalid JSON (400), missing question (400), a question shorter than three characters (400), successful sample lookup (200), and nonexistent project (200 with a not-found answer). Direct checks of the actual tool schemas verified missing, empty, whitespace-only, overlong, and valid project IDs; direct tool execution verified success, not-found, and a controlled unexpected exception returning the generic failure result without leaking its original message. The actual policy evaluator approved `getProjectDetails` and denied an unregistered tool name.
+
+The conversational response when a user omits a project ID was not successfully verified: its endpoint request timed out. Do not treat this as a passing scenario.
 
 ## 10. Future Learning Topics
 
 The following topics will be explored as the project evolves:
 
-- Tool schemas and execution.
-- Tool registries.
+- Human approval workflows.
 - Agent execution loops.
 - Agent state and context management.
 - Human approval workflows.

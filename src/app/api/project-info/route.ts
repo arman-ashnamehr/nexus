@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { chatModel } from "@/lib/ai/providers/openai";
 import { projectTools } from "@/lib/ai/tools";
+import { evaluateToolExecution } from "@/lib/ai/tools/execution-policy";
 
 const projectInfoRequestSchema = z.object({
   question: z
@@ -13,12 +14,16 @@ const projectInfoRequestSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  console.log("request", Request);
   let payload: unknown;
 
   try {
     payload = await request.json();
   } catch {
-    return Response.json({ error: "Invalid JSON request body." }, { status: 400 });
+    return Response.json(
+      { error: "Invalid JSON request body." },
+      { status: 400 },
+    );
   }
 
   const validationResult = projectInfoRequestSchema.safeParse(payload);
@@ -44,6 +49,7 @@ export async function POST(request: Request) {
         "Do not claim access to TaskFlow or real project databases.",
       prompt: validationResult.data.question,
       tools: projectTools,
+      toolApproval: ({ toolCall }) => evaluateToolExecution(toolCall.toolName),
       stopWhen: stepCountIs(3),
     });
 
