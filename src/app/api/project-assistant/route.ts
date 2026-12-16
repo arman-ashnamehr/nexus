@@ -1,6 +1,13 @@
 import { z } from "zod";
 
 import { projectAssistant } from "@/lib/ai/agents/project-assistant";
+import {
+  createExecution,
+  markExecutionCompleted,
+  markExecutionFailed,
+  markExecutionRunning,
+  normalizeExecutionSteps,
+} from "@/lib/ai/executions/execution-state";
 
 const projectAssistantRequestSchema = z.object({
   question: z
@@ -31,15 +38,29 @@ export async function POST(request: Request) {
     );
   }
 
+  let execution = markExecutionRunning(createExecution());
+
   try {
     const result = await projectAssistant.generate({
       prompt: validationResult.data.question,
     });
+    execution = markExecutionCompleted(
+      execution,
+      normalizeExecutionSteps(result.steps),
+    );
 
-    return Response.json({ answer: result.text });
+    return Response.json({ answer: result.text, execution });
   } catch {
+    execution = markExecutionFailed(
+      execution,
+      "Unable to generate a project assistant response.",
+    );
+
     return Response.json(
-      { error: "Unable to generate a project assistant response." },
+      {
+        error: execution.error,
+        execution,
+      },
       { status: 500 },
     );
   }
