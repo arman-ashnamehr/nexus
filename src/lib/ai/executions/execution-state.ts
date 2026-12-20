@@ -45,6 +45,13 @@ export function markExecutionRunning(
   return { ...execution, status: "running" };
 }
 
+export function markExecutionWaitingForApproval(
+  execution: ExecutionState,
+  steps: ExecutionStep[],
+): ExecutionState {
+  return { ...execution, status: "waiting_for_approval", steps };
+}
+
 export function markExecutionCompleted(
   execution: ExecutionState,
   steps: ExecutionStep[],

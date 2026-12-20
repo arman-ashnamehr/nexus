@@ -9,6 +9,7 @@ export type ApprovalDecision = Extract<ApprovalStatus, "approved" | "rejected">;
 
 export type ApprovalRequest = {
   id: string;
+  sdkApprovalId: string;
   executionId: string;
   toolCallId: string;
   toolName: string;

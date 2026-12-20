@@ -8,7 +8,7 @@ import type {
 
 type CreateApprovalInput = Pick<
   ApprovalRequest,
-  "executionId" | "toolCallId" | "toolName" | "signature"
+  "sdkApprovalId" | "executionId" | "toolCallId" | "toolName" | "signature"
 >;
 
 // Temporary process-local storage. This is not durable or production persistence.
@@ -41,6 +41,10 @@ export function createApprovalRequest(
 export function findApprovalById(id: string): ApprovalRequest | null {
   const approval = approvals.get(id);
   return approval ? copyApproval(approval) : null;
+}
+
+export function removeApprovalRequest(id: string): boolean {
+  return approvals.delete(id);
 }
 
 export function findApprovalsByExecutionId(
