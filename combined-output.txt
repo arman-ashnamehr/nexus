@@ -1,469 +1,205 @@
-==================== src/app/api/approvals/[approvalId]/decision/route.ts ====================
+==================== src/lib/ai/tasks/task-repository.ts ====================
+import "server-only";
+
+export type DemoTask = {
+  taskId: string;
+  projectId: string;
+  title: string;
+  description?: string;
+  status: "todo";
+  createdAt: string;
+};
+
+const demoProjectId = "project-demo-001";
+
+// Temporary process-local demo storage; tasks are not durable or TaskFlow data.
+const tasks = new Map<string, DemoTask>();
+
+export function createDemoTask(input: {
+  projectId: string;
+  title: string;
+  description?: string;
+}): { created: true; task: DemoTask } | { created: false; message: string } {
+  if (input.projectId !== demoProjectId) {
+    return {
+      created: false,
+      message: `Tasks can only be created for demo project ${demoProjectId}.`,
+    };
+  }
+
+  const task: DemoTask = {
+    taskId: crypto.randomUUID(),
+    projectId: input.projectId,
+    title: input.title,
+    ...(input.description === undefined ?
+      {}
+    : { description: input.description }),
+    status: "todo",
+    createdAt: new Date().toISOString(),
+  };
+
+  tasks.set(task.taskId, task);
+  return { created: true, task: { ...task } };
+}
+
+
+
+==================== src/lib/ai/tools/tasks/create-task.ts ====================
+import "server-only";
+
+import { tool } from "ai";
 import { z } from "zod";
 
-import { decideApproval } from "@/lib/ai/approvals/approval-manager";
-import {
-  findApprovalsByExecutionId,
-  createApprovalRequest,
-  removeApprovalRequest,
-} from "@/lib/ai/approvals/approval-repository";
-import { resumeProjectAssistant } from "@/lib/ai/agents/resume-project-assistant";
-import {
-  claimExecutionForResumption,
-  clearContinuationContext,
-  saveContinuationContext,
-  updateExecutionState,
-} from "@/lib/ai/executions/execution-repository";
-import {
-  markExecutionCompleted,
-  markExecutionFailed,
-  markExecutionWaitingForApproval,
-  normalizeExecutionSteps,
-} from "@/lib/ai/executions/execution-state";
-import type { ModelMessage } from "ai";
+import { createDemoTask } from "@/lib/ai/tasks/task-repository";
 
-const approvalIdSchema = z.string().uuid();
-const approvalDecisionSchema = z.object({
-  decision: z.enum(["approved", "rejected"]),
+const createTaskInputSchema = z.object({
+  projectId: z
+    .string()
+    .trim()
+    .min(1, "Project ID is required.")
+    .max(100, "Project ID must not exceed 100 characters."),
+  title: z
+    .string()
+    .trim()
+    .min(1, "Task title is required.")
+    .max(200, "Task title must not exceed 200 characters."),
+  description: z
+    .string()
+    .trim()
+    .max(1000, "Task description must not exceed 1000 characters.")
+    .optional(),
 });
 
-function getOutstandingApprovalIds(messages: ModelMessage[]): Set<string> {
-  const requested = new Set<string>();
-  const responded = new Set<string>();
-
-  for (const message of messages) {
-    if (message.role === "assistant") {
-      for (const part of message.content) {
-        if (part.type === "tool-approval-request") {
-          requested.add(part.approvalId);
-        }
-      }
-    } else if (message.role === "tool") {
-      for (const part of message.content) {
-        if (part.type === "tool-approval-response") {
-          responded.add(part.approvalId);
-        }
-      }
-    }
-  }
-
-  return new Set([...requested].filter((id) => !responded.has(id)));
-}
-
-function publicApproval(approval: {
-  id: string;
-  toolName: string;
-  toolCallId: string;
-  status: string;
-  requestedAt: Date;
-  decidedAt: Date | null;
-}) {
-  return {
-    id: approval.id,
-    toolName: approval.toolName,
-    toolCallId: approval.toolCallId,
-    status: approval.status,
-    requestedAt: approval.requestedAt,
-    decidedAt: approval.decidedAt,
-  };
-}
-
-function publicExecution(state: {
-  id: string;
-  status: string;
-  startedAt: Date;
-  completedAt: Date | null;
-  steps: unknown[];
-  error: string | null;
-}) {
-  return {
-    id: state.id,
-    status: state.status,
-    startedAt: state.startedAt,
-    completedAt: state.completedAt,
-    steps: state.steps,
-    error: state.error,
-  };
-}
-
-export async function POST(
-  request: Request,
-  { params }: { params: Promise<{ approvalId: string }> },
-) {
-  const { approvalId } = await params;
-  const idValidation = approvalIdSchema.safeParse(approvalId);
-
-  if (!idValidation.success) {
-    return Response.json({ error: "Invalid approval ID." }, { status: 400 });
-  }
-
-  let payload: unknown;
-
-  try {
-    payload = await request.json();
-  } catch {
-    return Response.json({ error: "Invalid JSON request body." }, { status: 400 });
-  }
-
-  const validation = approvalDecisionSchema.safeParse(payload);
-
-  if (!validation.success) {
-    return Response.json(
-      {
-        error: "Invalid approval decision.",
-        details: validation.error.issues.map((issue) => issue.message),
-      },
-      { status: 400 },
-    );
-  }
-
-  try {
-    const result = decideApproval(approvalId, validation.data.decision);
-
-    switch (result.outcome) {
-      case "recorded":
-        {
-          const relatedApprovals = findApprovalsByExecutionId(
-            result.approval.executionId,
-          );
-          const pendingApprovals = relatedApprovals.filter(
-            (approval) => approval.status === "pending",
-          );
-
-          if (pendingApprovals.length > 0) {
-            return Response.json({
-              approval: publicApproval(result.approval),
-              pendingApprovals: pendingApprovals.map(publicApproval),
-            });
-          }
-
-          const claimed = claimExecutionForResumption(result.approval.executionId);
-          if (!claimed || !claimed.continuationContext) {
-            return Response.json(
-              { error: "Execution is not available to resume." },
-              { status: 409 },
-            );
-          }
-
-          const createdApprovalIds: string[] = [];
-          let execution = claimed.state;
-
-          try {
-            const outstandingIds = getOutstandingApprovalIds(
-              claimed.continuationContext.messages,
-            );
-            const roundApprovals = relatedApprovals.filter((approval) =>
-              outstandingIds.has(approval.sdkApprovalId),
-            );
-
-            if (
-              outstandingIds.size === 0 ||
-              roundApprovals.length !== outstandingIds.size ||
-              roundApprovals.some((approval) => approval.status === "pending")
-            ) {
-              throw new Error("Approval round is inconsistent.");
-            }
-
-            const resumed = await resumeProjectAssistant({
-              messages: claimed.continuationContext.messages,
-              decisions: roundApprovals.map((approval) => ({
-                sdkApprovalId: approval.sdkApprovalId,
-                approved: approval.status === "approved",
-                ...(approval.status === "rejected"
-                  ? { reason: "The tool request was rejected." }
-                  : {}),
-              })),
-            });
-            const manualRequests = resumed.result.content.filter(
-              (part) => part.type === "tool-approval-request" && !part.isAutomatic,
-            );
-            const steps = normalizeExecutionSteps(resumed.result.steps);
-
-            if (manualRequests.length > 0) {
-              const nextRound = manualRequests.map((requestPart) => {
-                if (requestPart.type !== "tool-approval-request") {
-                  throw new Error("Unexpected approval result type.");
-                }
-                const call = resumed.result.content.find(
-                  (part) =>
-                    part.type === "tool-call" &&
-                    part.toolCallId === requestPart.toolCall.toolCallId,
-                );
-                if (!call || call.type !== "tool-call") {
-                  throw new Error("Approval request has no matching tool call.");
-                }
-                return {
-                  sdkApprovalId: requestPart.approvalId,
-                  toolCallId: call.toolCallId,
-                  toolName: call.toolName,
-                  signature: requestPart.signature ?? null,
-                };
-              });
-
-              const newApprovals = nextRound.map((input) => {
-                const approval = createApprovalRequest({
-                  ...input,
-                  executionId: execution.id,
-                });
-                createdApprovalIds.push(approval.id);
-                return approval;
-              });
-              execution = markExecutionWaitingForApproval(execution, steps);
-              if (
-                !saveContinuationContext(execution.id, { messages: resumed.messages }) ||
-                !updateExecutionState(execution.id, execution)
-              ) {
-                throw new Error("Unable to persist resumed execution.");
-              }
-              return Response.json({
-                execution: publicExecution(execution),
-                pendingApprovals: newApprovals.map(publicApproval),
-              });
-            }
-
-            execution = markExecutionCompleted(execution, steps);
-            if (
-              !saveContinuationContext(execution.id, { messages: resumed.messages }) ||
-              !updateExecutionState(execution.id, execution)
-            ) {
-              throw new Error("Unable to persist resumed execution.");
-            }
-            return Response.json({
-              answer: resumed.result.text,
-              execution: publicExecution(execution),
-            });
-          } catch {
-            for (const id of createdApprovalIds) removeApprovalRequest(id);
-            clearContinuationContext(execution.id);
-            execution = markExecutionFailed(
-              execution,
-              "Unable to resume the project assistant.",
-            );
-            updateExecutionState(execution.id, execution);
-            return Response.json(
-              { error: execution.error, execution: publicExecution(execution) },
-              { status: 500 },
-            );
-          }
-        }
-      case "not_found":
-        return Response.json({ error: "Approval request not found." }, { status: 404 });
-      case "already_decided":
-        return Response.json(
-          { error: "Approval request is no longer pending." },
-          { status: 409 },
-        );
-      case "invalid_decision":
-        return Response.json({ error: "Invalid approval decision." }, { status: 400 });
-    }
-  } catch {
-    return Response.json(
-      { error: "Unable to record the approval decision." },
-      { status: 500 },
-    );
-  }
-}
-
-
-
-==================== src/lib/ai/agents/resume-project-assistant.ts ====================
-import "server-only";
-
-import type { ModelMessage, ToolApprovalResponse } from "ai";
-
-import { projectAssistant } from "@/lib/ai/agents/project-assistant";
-
-type ResumeProjectAssistantInput = {
-  messages: ModelMessage[];
-  decisions: Array<{
-    sdkApprovalId: string;
-    approved: boolean;
-    reason?: string;
-  }>;
-};
-
-export async function resumeProjectAssistant({
-  messages,
-  decisions,
-}: ResumeProjectAssistantInput) {
-  const approvalResponses: ToolApprovalResponse[] = decisions.map(
-    ({ sdkApprovalId, approved, reason }) => ({
-      type: "tool-approval-response",
-      approvalId: sdkApprovalId,
-      approved,
-      ...(reason === undefined ? {} : { reason }),
+const createTaskOutputSchema = z.union([
+  z.object({
+    source: z.literal("sample_demo_data"),
+    created: z.literal(true),
+    task: z.object({
+      taskId: z.string(),
+      projectId: z.string(),
+      title: z.string(),
+      description: z.string().optional(),
+      status: z.literal("todo"),
+      createdAt: z.string(),
     }),
-  );
+  }),
+  z.object({
+    source: z.literal("sample_demo_data"),
+    created: z.literal(false),
+    message: z.string(),
+  }),
+]);
 
-  const resumedMessages: ModelMessage[] = [
-    ...messages,
-    { role: "tool", content: approvalResponses },
-  ];
+export const createTask = tool({
+  description:
+    "Create a task in the in-memory sample/demo project data after the user " +
+    "has explicitly approved this tool call. Only project-demo-001 is supported. " +
+    "This does not create a TaskFlow task or write to a real project database.",
+  inputSchema: createTaskInputSchema,
+  outputSchema: createTaskOutputSchema,
+  execute: ({ projectId, title, description }) => {
+    const result = createDemoTask({ projectId, title, description });
 
-  const result = await projectAssistant.generate({ messages: resumedMessages });
+    return {
+      source: "sample_demo_data" as const,
+      ...result,
+    };
+  },
+});
+
+
+
+==================== src/lib/ai/tools/index.ts ====================
+import "server-only";
+
+import { getProjectDetails } from "@/lib/ai/tools/projects/get-project-details";
+import { createTask } from "@/lib/ai/tools/tasks/create-task";
+
+export const projectTools = {
+  getProjectDetails,
+  createTask,
+};
+
+
+
+==================== src/lib/ai/tools/execution-policy.ts ====================
+import "server-only";
+
+const toolExecutionPolicies = {
+  getProjectDetails: {
+    enabled: true,
+    classification: "read-only",
+  },
+  createTask: {
+    enabled: true,
+    classification: "mutation-requires-user-approval",
+  },
+} as const;
+
+export function evaluateToolExecution(toolName: string) {
+  if (
+    toolName === "getProjectDetails" &&
+    toolExecutionPolicies.getProjectDetails.enabled &&
+    toolExecutionPolicies.getProjectDetails.classification === "read-only"
+  ) {
+    return {
+      type: "approved" as const,
+      reason:
+        "This read-only demo tool is explicitly enabled by application policy.",
+    };
+  }
+
+  if (
+    toolName === "createTask" &&
+    toolExecutionPolicies.createTask.enabled &&
+    toolExecutionPolicies.createTask.classification ===
+      "mutation-requires-user-approval"
+  ) {
+    return {
+      type: "user-approval" as const,
+      reason: "Creating a demo task requires explicit user approval.",
+    };
+  }
 
   return {
-    result,
-    messages: [...resumedMessages, ...result.responseMessages],
+    type: "denied" as const,
+    reason: "No explicit execution policy allows this tool.",
   };
 }
 
 
 
-==================== src/lib/ai/executions/execution-repository.ts ====================
+==================== src/lib/ai/agents/project-assistant.ts ====================
 import "server-only";
 
-import type { ModelMessage } from "ai";
+import { stepCountIs, ToolLoopAgent } from "ai";
 
-import type { ExecutionState } from "@/lib/ai/executions/execution-state";
-import { markExecutionRunning } from "@/lib/ai/executions/execution-state";
+import { chatModel } from "@/lib/ai/providers/openai";
+import { projectTools } from "@/lib/ai/tools";
+import { evaluateToolExecution } from "@/lib/ai/tools/execution-policy";
 
-export type ExecutionContinuationContext = {
-  messages: ModelMessage[];
-};
-
-export type ExecutionRecord = {
-  state: ExecutionState;
-  continuationContext: ExecutionContinuationContext | null;
-};
-
-// Temporary process-local storage; records are not durable or production persistence.
-const executions = new Map<string, ExecutionRecord>();
-
-function copyRecord(record: ExecutionRecord): ExecutionRecord {
-  return structuredClone(record);
-}
-
-export function createExecutionRecord(
-  state: ExecutionState,
-  continuationContext: ExecutionContinuationContext,
-): ExecutionRecord {
-  const record = copyRecord({ state, continuationContext });
-  executions.set(state.id, record);
-  return copyRecord(record);
-}
-
-export function findExecutionRecordById(id: string): ExecutionRecord | null {
-  const record = executions.get(id);
-  return record ? copyRecord(record) : null;
-}
-
-export function updateExecutionState(
-  id: string,
-  state: ExecutionState,
-): ExecutionRecord | null {
-  const record = executions.get(id);
-
-  if (!record || state.id !== id) {
-    return null;
-  }
-
-  const updatedRecord = copyRecord({ ...record, state });
-  executions.set(id, updatedRecord);
-  return copyRecord(updatedRecord);
-}
-
-export function claimExecutionForResumption(
-  id: string,
-): ExecutionRecord | null {
-  const record = executions.get(id);
-
-  if (!record || record.state.status !== "waiting_for_approval") {
-    return null;
-  }
-
-  const claimedRecord = copyRecord({
-    ...record,
-    state: markExecutionRunning(record.state),
-  });
-  executions.set(id, claimedRecord);
-  return copyRecord(claimedRecord);
-}
-
-export function saveContinuationContext(
-  id: string,
-  continuationContext: ExecutionContinuationContext,
-): ExecutionRecord | null {
-  const record = executions.get(id);
-
-  if (!record) {
-    return null;
-  }
-
-  const updatedRecord = copyRecord({ ...record, continuationContext });
-  executions.set(id, updatedRecord);
-  return copyRecord(updatedRecord);
-}
-
-export function clearContinuationContext(id: string): ExecutionRecord | null {
-  const record = executions.get(id);
-
-  if (!record) {
-    return null;
-  }
-
-  const updatedRecord = copyRecord({ ...record, continuationContext: null });
-  executions.set(id, updatedRecord);
-  return copyRecord(updatedRecord);
-}
-
-export function removeExecutionRecord(id: string): boolean {
-  return executions.delete(id);
-}
-
-
-
-==================== src/lib/ai/approvals/approval-manager.ts ====================
-import "server-only";
-
-import {
-  findApprovalById,
-  recordApprovalDecision,
-} from "@/lib/ai/approvals/approval-repository";
-import type {
-  ApprovalRequest,
-} from "@/lib/ai/approvals/approval-types";
-
-export type ApprovalDecisionOutcome =
-  | { outcome: "not_found" }
-  | { outcome: "already_decided"; approval: ApprovalRequest }
-  | { outcome: "invalid_decision" }
-  | { outcome: "recorded"; approval: ApprovalRequest };
-
-export function decideApproval(
-  approvalId: string,
-  decision: unknown,
-  decidedBy: string | null = null,
-): ApprovalDecisionOutcome {
-  const approval = findApprovalById(approvalId);
-
-  if (!approval) {
-    return { outcome: "not_found" };
-  }
-
-  if (approval.status !== "pending") {
-    return { outcome: "already_decided", approval };
-  }
-
-  if (decision !== "approved" && decision !== "rejected") {
-    return { outcome: "invalid_decision" };
-  }
-
-  const updatedApproval = recordApprovalDecision(
-    approvalId,
-    decision,
-    decidedBy,
-  );
-
-  if (!updatedApproval) {
-    const currentApproval = findApprovalById(approvalId);
-    return currentApproval
-      ? { outcome: "already_decided", approval: currentApproval }
-      : { outcome: "not_found" };
-  }
-
-  return { outcome: "recorded", approval: updatedApproval };
-}
+export const projectAssistant = new ToolLoopAgent({
+  id: "project-assistant",
+  //reuses the configured provider.
+  model: chatModel,
+  // Instructions describe available behavior; the application policy enforces approval.
+  instructions:
+    "You are Nexus, a project management assistant for sample/demo data. " +
+    "Answer natural-language questions about project information and tasks. " +
+    "Use getProjectDetails when the user asks about a specific project and provides its ID. " +
+    "Use createTask when the user asks to create a task and provides a project ID and title. " +
+    "Creating a task requires explicit user approval through the application. " +
+    "Do not invent project details. Clearly explain when a project is not found. " +
+    "If the user does not provide a project ID, ask them for it instead of guessing. " +
+    "Clearly identify sample/demo data as demonstration data. " +
+    "Do not claim access to TaskFlow or real project databases. " +
+    "Only task creation for project-demo-001 is supported.",
+  //projectTools reuses the existing registry.
+  tools: projectTools,
+  //evaluateToolExecution connects the agent to the existing execution policy.
+  toolApproval: ({ toolCall }) => evaluateToolExecution(toolCall.toolName),
+  stopWhen: stepCountIs(3),
+});
 
 
 

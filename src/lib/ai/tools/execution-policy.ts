@@ -5,6 +5,10 @@ const toolExecutionPolicies = {
     enabled: true,
     classification: "read-only",
   },
+  createTask: {
+    enabled: true,
+    classification: "mutation-requires-user-approval",
+  },
 } as const;
 
 export function evaluateToolExecution(toolName: string) {
@@ -17,6 +21,18 @@ export function evaluateToolExecution(toolName: string) {
       type: "approved" as const,
       reason:
         "This read-only demo tool is explicitly enabled by application policy.",
+    };
+  }
+
+  if (
+    toolName === "createTask" &&
+    toolExecutionPolicies.createTask.enabled &&
+    toolExecutionPolicies.createTask.classification ===
+      "mutation-requires-user-approval"
+  ) {
+    return {
+      type: "user-approval" as const,
+      reason: "Creating a demo task requires explicit user approval.",
     };
   }
 

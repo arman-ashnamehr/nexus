@@ -23,7 +23,7 @@ import {
 } from "@/lib/ai/executions/execution-state";
 import type { ModelMessage } from "ai";
 
-const approvalIdSchema = z.string().uuid();
+const approvalIdSchema = z.uuid();
 const approvalDecisionSchema = z.object({
   decision: z.enum(["approved", "rejected"]),
 });
@@ -33,17 +33,37 @@ function getOutstandingApprovalIds(messages: ModelMessage[]): Set<string> {
   const responded = new Set<string>();
 
   for (const message of messages) {
-    if (message.role === "assistant") {
-      for (const part of message.content) {
-        if (part.type === "tool-approval-request") {
-          requested.add(part.approvalId);
-        }
+    if (message.role !== "assistant" && message.role !== "tool") {
+      continue;
+    }
+
+    const content: unknown = message.content;
+    if (!Array.isArray(content)) {
+      continue;
+    }
+
+    for (const part of content) {
+      if (typeof part !== "object" || part === null || !("type" in part)) {
+        continue;
       }
-    } else if (message.role === "tool") {
-      for (const part of message.content) {
-        if (part.type === "tool-approval-response") {
-          responded.add(part.approvalId);
-        }
+
+      const expectedType =
+        message.role === "assistant"
+          ? "tool-approval-request"
+          : "tool-approval-response";
+
+      if (
+        part.type !== expectedType ||
+        !("approvalId" in part) ||
+        typeof part.approvalId !== "string"
+      ) {
+        continue;
+      }
+
+      if (message.role === "assistant") {
+        requested.add(part.approvalId);
+      } else {
+        responded.add(part.approvalId);
       }
     }
   }
