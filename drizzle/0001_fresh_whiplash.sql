@@ -1,0 +1,1 @@
+ALTER TABLE "taskflow_integrations" ALTER COLUMN "encrypted_access_token" DROP NOT NULL;
