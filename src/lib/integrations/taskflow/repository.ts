@@ -85,7 +85,7 @@ export async function disconnectTaskFlow(): Promise<void> {
     .update(taskflowIntegrations)
     .set({
       status: "disconnected",
-      encryptedAccessToken: "",
+      encryptedAccessToken: null,
       encryptedRefreshToken: null,
       updatedAt: new Date(),
     })
