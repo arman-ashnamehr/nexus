@@ -23,22 +23,22 @@
 
 ## Phase 4 — Agent Foundation
 
-- [ ] 4.1 Understand agent execution loops
-- [ ] 4.2 Implement an agent
-- [ ] 4.3 Introduce execution state
-- [ ] 4.4 Implement human approval
+- [x] 4.1 Understand agent execution loops
+- [x] 4.2 Implement an agent
+- [x] 4.3 Introduce execution state
+- [x] 4.4 Implement human approval
 
 ## Phase 5 — TaskFlow MCP Server
 
-- [ ] 5.1 Understand MCP architecture
-- [ ] 5.2 Implement TaskFlow MCP server
-- [ ] 5.3 Expose authorized TaskFlow tools
+- [x] 5.1 Understand MCP architecture
+- [x] 5.2 Implement TaskFlow MCP server
+- [x] 5.3 Expose authorized TaskFlow tools
 - [ ] 5.4 Test permissions and delegated authorization
 
 ## Phase 6 — Nexus MCP Client
 
-- [ ] 6.1 Implement MCP client
-- [ ] 6.2 Discover server capabilities
+- [x] 6.1 Implement MCP client
+- [x] 6.2 Discover server capabilities
 - [ ] 6.3 Register and execute MCP tools
 - [ ] 6.4 Handle connection failures
 

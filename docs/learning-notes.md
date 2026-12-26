@@ -297,17 +297,184 @@ The HTTP checks passed for invalid JSON (400), missing question (400), a questio
 
 The conversational response when a user omits a project ID was not successfully verified: its endpoint request timed out. Do not treat this as a passing scenario.
 
-## 10. Future Learning Topics
+## 10. MCP Server Implementation
 
-The following topics will be explored as the project evolves:
+TaskFlow now exposes an MCP server through its Next.js application. Nexus acts as its MCP client.
 
-- Human approval workflows.
-- Agent execution loops.
-- Agent state and context management.
-- Human approval workflows.
-- MCP server and client implementation.
-- Persistent conversation storage.
-- Embeddings and vector databases.
-- Retrieval-Augmented Generation (RAG).
-- AI evaluation and observability.
-- Cost management and production reliability.
+The Model Context Protocol provides a standardized communication layer between an AI application and external systems. Instead of implementing a separate API integration for every capability, the MCP server exposes tools that an MCP client can discover and invoke.
+
+### 10.1 MCP Server Responsibilities
+
+TaskFlow owns the MCP server because it owns the underlying business data and authorization rules.
+
+The server exposes three initial read-only tools:
+
+| Tool                 | Responsibility                                            |
+| -------------------- | --------------------------------------------------------- |
+| `list_workspaces`    | Retrieve workspaces accessible to the authenticated user. |
+| `list_projects`      | Retrieve projects in an authorized workspace.             |
+| `list_project_tasks` | Retrieve tasks from an accessible project.                |
+
+The server delegates these operations to existing TaskFlow business logic rather than implementing a second authorization system or querying the database independently.
+
+This is an important architectural boundary: MCP provides the communication protocol, but it does not replace the application's business rules or authorization mechanisms.
+
+### 10.2 Stateless Streamable HTTP Transport
+
+TaskFlow uses the Streamable HTTP transport provided by the MCP SDK.
+
+The current implementation creates a new MCP server and transport for each authenticated HTTP request. It uses stateless transport configuration without an MCP session ID.
+
+This design avoids maintaining server-side MCP session state for the initial request-response integration.
+
+The MCP endpoint accepts POST requests. Opening `/api/mcp` directly in a browser normally sends a GET request, so receiving HTTP 405 is expected. It does not indicate that the MCP server is unavailable.
+
+### 10.3 Tool-Level Authorization
+
+The authenticated user identity is derived from the validated OAuth access token.
+
+The MCP tool arguments do not contain a user ID. Instead, the server captures the authenticated identity in a request-local context and passes it to TaskFlow's existing business logic.
+
+This prevents an AI model or client from choosing another user's identity through tool arguments.
+
+Each tool also requires its corresponding OAuth scope:
+
+- `workspaces:read`
+- `projects:read`
+- `tasks:read`
+
+OAuth scope validation and resource-level authorization solve different problems.
+
+A scope establishes which category of operation the client may request. TaskFlow must still verify whether the authenticated user can access the particular workspace, project, or task.
+
+## 11. OAuth and Delegated Authorization
+
+Nexus accesses TaskFlow through delegated OAuth authorization rather than sharing a user's session cookie or storing TaskFlow credentials in conversation messages.
+
+### 11.1 Authorization Code Flow with PKCE
+
+The integration uses the OAuth authorization code flow with PKCE using the S256 method.
+
+The main participants are:
+
+- **Resource owner:** The authenticated TaskFlow user.
+- **OAuth client:** Nexus.
+- **Authorization server:** TaskFlow's Better Auth OAuth provider.
+- **Resource server:** TaskFlow's MCP endpoint.
+
+The user authorizes Nexus through TaskFlow's consent screen. Nexus then exchanges the authorization code for access and refresh tokens.
+
+The resulting tokens represent delegated access granted to the Nexus OAuth client.
+
+### 11.2 Access Tokens and Refresh Tokens
+
+TaskFlow access tokens have a five-minute lifetime.
+
+Nexus stores the tokens securely and refreshes an access token when it is approaching expiration.
+
+The token service uses:
+
+- Encrypted token storage.
+- A refresh threshold.
+- A timeout for refresh requests.
+- PostgreSQL advisory transaction locking to coordinate refresh operations.
+- Refresh token rotation.
+- Reauthorization handling for invalid or unusable refresh tokens.
+
+Refresh token rotation introduces a concurrency concern: two simultaneous requests must not independently refresh the same token and overwrite each other's results.
+
+The advisory transaction lock serializes the refresh operation for the integration.
+
+### 11.3 Validating Access Tokens
+
+TaskFlow validates incoming bearer tokens using its configured remote JSON Web Key Set (JWKS).
+
+The validation includes:
+
+- JWT signature verification.
+- Expected issuer.
+- Expected audience.
+- Token expiration and not-before claims.
+- Expected authorized OAuth client (`azp`).
+- Nonempty subject (`sub`).
+- Required OpenID and operation scopes.
+
+The session-based `getSession()` helper is not appropriate for MCP bearer authentication. Browser sessions and OAuth access tokens are different authentication mechanisms.
+
+## 12. Nexus as an MCP Client
+
+Nexus uses the AI SDK MCP integration through `@ai-sdk/mcp`.
+
+The MCP client is responsible for connecting to TaskFlow, discovering available tools, and making those tools available to the AI application.
+
+### 12.1 Connection Lifecycle
+
+The Nexus integration helper:
+
+1. Obtains a valid TaskFlow access token.
+2. Reads the configured MCP resource URL.
+3. Creates an MCP client using Streamable HTTP.
+4. Adds the bearer token to the HTTP authorization header.
+5. Rejects redirects.
+6. Executes the requested operation.
+7. Closes the MCP client in a `finally` block.
+
+The connection helper centralizes token acquisition and MCP connection management. This prevents individual AI tools or API routes from independently implementing OAuth and transport configuration.
+
+### 12.2 Tool Discovery
+
+MCP tool discovery allows Nexus to obtain the capabilities exposed by TaskFlow without duplicating their definitions locally.
+
+The development-only diagnostics endpoint verifies the connection by retrieving server metadata and listing available tools.
+
+The successful diagnostic response confirmed:
+
+- MCP server name: `taskflow-mcp`.
+- MCP server version: `1.0.0`.
+- Three discovered tools.
+- Successful Nexus-to-TaskFlow MCP communication.
+
+Tool discovery confirms that the protocol connection and capability exchange work. It does not by itself verify tool execution, returned data, or end-to-end authorization behavior.
+
+## 13. MCP Tools Versus Local AI SDK Tools
+
+Nexus has two categories of tools:
+
+**Local tools**
+
+These are defined and implemented inside Nexus. For example, `getProjectDetails` uses local demonstration data, while `createTask` currently represents a demo mutation.
+
+**Remote MCP tools**
+
+These are exposed by TaskFlow and executed through its MCP server. Their actual business logic and resource authorization remain inside TaskFlow.
+
+The distinction is architectural:
+
+- Nexus decides which capabilities to make available to its assistant.
+- The AI model decides which available capability is relevant.
+- Nexus applies its own execution policy and approval requirements.
+- TaskFlow independently authenticates and authorizes access to its resources.
+- TaskFlow executes the underlying business operation.
+
+The MCP protocol does not make a remote tool automatically trusted. Remote tool execution still requires application-level policy and server-side authorization.
+
+## 14. Current Learning Boundaries
+
+The following capabilities have been implemented or verified:
+
+- TaskFlow MCP server and initial read-only tools.
+- OAuth authorization and delegated token acquisition.
+- Access-token refresh and secure token storage.
+- JWT validation at the TaskFlow MCP boundary.
+- Nexus MCP client connection.
+- MCP server metadata and tool discovery.
+
+The following capabilities are not yet verified end to end:
+
+- Executing the three discovered TaskFlow tools through Nexus.
+- Returning real workspace, project, and task data to the assistant.
+- Integrating remote MCP tools into the existing ToolLoopAgent.
+- Preserving the existing human approval workflow when an agent execution is resumed.
+- End-to-end resource authorization tests for the MCP tools.
+
+These distinctions should remain explicit when describing implementation progress.

@@ -2,13 +2,25 @@
 
 ## 1. Current Status
 
-**Current milestone:** 4.1 — Understand Agent Execution Loops
+**Current milestone:** Phase 6 — Nexus MCP Client Integration
 
-**Project status:** Initial AI integration and structured project-plan generation are implemented and tested.
+**Project status:** Initial AI integration, structured project-plan generation, agent execution and approval workflows, TaskFlow MCP server, OAuth delegated authorization, and Nexus MCP connectivity are implemented.
 
 Nexus is an AI-powered project management assistant built with Next.js, React, TypeScript, and the Vercel AI SDK.
 
-The project is being developed incrementally, with an emphasis on understanding AI engineering concepts and applying sound software architecture.
+The application follows a layered architecture:
+
+1. Web application layer.
+2. AI application layer.
+3. External integration layer.
+
+TaskFlow remains an independent application with its own database, authentication, business logic, and authorization.
+
+Nexus communicates with TaskFlow through its MCP server and delegated OAuth authorization. Direct database access is not permitted.
+
+The latest successful diagnostics check confirmed that Nexus can connect to TaskFlow's MCP server and discover its three initial read-only tools.
+
+**Important:** Tool discovery has been verified, but remote tool execution through the Nexus AI agent has not yet been completed or verified.
 
 ## 2. Completed Milestones
 
@@ -211,3 +223,127 @@ Milestones 3.2 through 3.5 are complete. The next development milestone is:
 1. Understand agent execution loops.
 
 The current tool-calling implementation uses a static, server-side execution policy for its read-only demo tool before introducing external integrations.
+
+### Phase 4 — Agent Foundation
+
+#### Milestone 4.1 — Agent Execution Loops
+
+- Introduced the AI SDK `ToolLoopAgent`.
+- Established an agent instruction strategy.
+- Configured a bounded execution loop using `stepCountIs(3)`.
+- Connected the agent to its local tool registry.
+
+#### Milestone 4.2 — Agent Tool Execution
+
+- Integrated the existing local tools with the agent.
+- Established a server-side execution policy.
+- Preserved default-deny behavior for unregistered tools.
+
+#### Milestone 4.3 — Execution State
+
+- Introduced execution state management.
+- Added execution lifecycle statuses.
+- Added an in-memory execution repository.
+- Established execution-step normalization.
+
+#### Milestone 4.4 — Human Approval
+
+- Implemented pending approval records.
+- Added approval and rejection decisions.
+- Added execution resumption after approval.
+- Preserved execution messages and approval context during the current in-memory workflow.
+
+**Implementation limitation:** The execution repository is process-local and is not durable production storage.
+
+### Phase 5 — TaskFlow MCP Server
+
+#### Milestone 5.1 — MCP Architecture
+
+- Established TaskFlow as the owner of its MCP server.
+- Established Nexus as an MCP client.
+- Defined the boundary between MCP communication and TaskFlow business authorization.
+
+#### Milestone 5.2 — TaskFlow MCP Server
+
+- Added the MCP SDK to TaskFlow.
+- Implemented a Streamable HTTP endpoint at `/api/mcp`.
+- Configured stateless request handling.
+- Created a fresh server and transport for each authenticated request.
+
+#### Milestone 5.3 — Authorized TaskFlow Tools
+
+Implemented three initial read-only tools:
+
+- `list_workspaces`
+- `list_projects`
+- `list_project_tasks`
+
+The tools delegate to existing TaskFlow queries and enforce the authenticated user's access to the requested resources.
+
+#### Milestone 5.4 — Delegated Authorization Foundation
+
+- Configured OAuth access-token validation for MCP requests.
+- Validated JWT signature, issuer, audience, authorized client, subject, and scopes.
+- Connected the MCP tools to the existing TaskFlow business authorization logic.
+
+**Verification boundary:** The server and tool definitions have been implemented. Full end-to-end permission testing remains a separate verification task.
+
+### Phase 6 — Nexus MCP Client
+
+#### Milestone 6.1 — MCP Client
+
+- Added `@ai-sdk/mcp` to Nexus.
+- Implemented a reusable TaskFlow MCP connection helper.
+- Integrated OAuth access-token acquisition.
+- Configured Streamable HTTP transport.
+- Added redirect rejection and guaranteed client cleanup.
+
+#### Milestone 6.2 — Server Capability Discovery
+
+- Implemented a development-only MCP diagnostics endpoint.
+- Retrieved TaskFlow server metadata.
+- Retrieved the available MCP tool definitions.
+- Successfully verified discovery of all three TaskFlow tools.
+
+**Successful diagnostic result:**
+
+- Server: `taskflow-mcp`
+- Version: `1.0.0`
+- Discovered tools: 3
+- Connection status: successful
+
+#### Remaining Phase 6 Work
+
+- Integrate discovered MCP tools into the Nexus ToolLoopAgent.
+- Preserve the existing execution policy and human approval workflow.
+- Reconnect to TaskFlow when resuming an approved execution.
+- Verify actual remote tool execution and returned data.
+- Verify connection failure and reauthorization behavior.
+
+## 5. Not Yet Implemented or Fully Verified
+
+- End-to-end execution of TaskFlow MCP tools through the Nexus assistant.
+- Persistent execution state and approval records.
+- Durable conversation history.
+- Multi-user integration ownership and isolation.
+- End-to-end MCP resource authorization tests.
+- TaskFlow mutation tools with explicit approval.
+- Execution auditing.
+- RAG and vector search.
+- Persistent contextual memory.
+- AI evaluation and observability.
+- Production security and reliability improvements.
+
+## 6. Next Steps
+
+### Phase 6 — Complete Nexus MCP Client Integration
+
+1. Create an agent factory that accepts the discovered TaskFlow MCP tools.
+2. Combine local and remote tool registries without name collisions.
+3. Extend the execution policy to explicitly permit the three read-only TaskFlow tools.
+4. Preserve default-deny behavior for unknown tools.
+5. Keep the MCP client alive for the full agent execution.
+6. Re-establish the MCP connection when resuming an approved execution.
+7. Verify actual tool execution and returned TaskFlow data.
+
+The next milestone is not another MCP connection implementation. It is making the already-discovered remote capabilities usable by the Nexus assistant while preserving the existing execution and approval architecture.

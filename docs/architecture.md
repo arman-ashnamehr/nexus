@@ -53,20 +53,18 @@ Milestone 3.5 verification used AI SDK 7.0.183's public `ai/test` `MockLanguageM
 
 Responsibilities:
 
-- Communication with external services.
-- MCP server connections.
-- Secure delegated authorization.
+- MCP client connections to TaskFlow.
+- OAuth delegated authorization and token lifecycle management.
+- MCP server capability discovery.
 - Integration-specific error handling.
 
 ## 4. TaskFlow Integration
 
-Nexus will integrate with TaskFlow through an MCP server.
-
-Nexus must not access TaskFlow's PostgreSQL database directly.
-
-The TaskFlow MCP server will expose authorized operations through TaskFlow's existing business logic and authorization mechanisms.
-
-TaskFlow remains an independently deployable application.
+- TaskFlow exposes its MCP server at /api/mcp.
+- Nexus connects using @ai-sdk/mcp and Streamable HTTP.
+- OAuth access tokens authenticate requests.
+- TaskFlow owns resource-level authorization.
+- Nexus does not access TaskFlow's database directly.
 
 ## 5. Security Principles
 
